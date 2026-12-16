@@ -20,3 +20,9 @@ def hello(nom):
     return jsonify(message=f"Bonjour {nom}")
 
 
+
+
+def lister():
+    import subprocess
+    return subprocess.run("ls", shell=True)
+
