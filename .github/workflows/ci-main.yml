@@ -1,4 +1,4 @@
-﻿name: CI main (build, ECR, scan, SBOM, provenance)
+﻿name: CI main (build, ECR, scan, SBOM, provenance, signature)
 
 # Phase Build : à chaque fusion sur main, sauf si seul deploy/ change
 # (sinon le commit automatique du tag relancerait ce workflow en boucle)
@@ -90,7 +90,20 @@ jobs:
           name: provenance-flask-demo
           path: provenance.json
 
-  # Job séparé, après la provenance : écrire le tag testé dans deploy/staging
+      # Signature : seulement si scan, SBOM et provenance sont passés
+      - name: Installer cosign
+        uses: sigstore/cosign-installer@v3.10.1
+        with:
+          cosign-release: v2.6.6
+
+      # Signe par digest (jamais par tag) ; clé et mot de passe viennent des secrets
+      - name: Signer l'image
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE_REF"
+
+  # Job séparé, après la signature : seule une image signée part en staging
   update-staging:
     name: Mettre à jour le tag staging
     needs: build
