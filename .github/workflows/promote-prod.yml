@@ -1,0 +1,44 @@
+﻿name: Promotion en production
+
+# Lancement manuel uniquement (onglet Actions > Run workflow)
+on:
+  workflow_dispatch:
+
+# Permissions minimales : écrire la branche + ouvrir la PR
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    name: Copier le tag staging vers prod
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Lire le tag qui tourne en staging (écrit par ci-main)
+      - name: Lire le tag staging
+        id: tag
+        run: |
+          TAG=$(yq '.images[0].newTag' deploy/staging/kustomization.yaml)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag à promouvoir : $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      # Écrire le même tag en prod : l'image n'est jamais reconstruite
+      - name: Écrire le tag en prod
+        run: yq -i '.images[0].newTag = "${{ steps.tag.outputs.tag }}"' deploy/prod/kustomization.yaml
+
+      # Ouvre la PR (branche + commit + PR) ; la fusion reste humaine
+      - name: Ouvrir la Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: promote/prod-${{ steps.tag.outputs.tag }}
+          commit-message: "chore(prod): flask-demo -> ${{ steps.tag.outputs.tag }}"
+          title: "Promotion prod : flask-demo ${{ steps.tag.outputs.tag }}"
+          body: |
+            Promotion en production de l'image **flask-demo:${{ steps.tag.outputs.tag }}**.
+
+            - Même image que celle qui tourne en staging (build once, deploy many) : aucun rebuild.
+            - Seul `deploy/prod/kustomization.yaml` change (`images[0].newTag`).
+            - À relire puis fusionner par une personne : Argo CD synchronisera `flask-prod`.
+          delete-branch: true
