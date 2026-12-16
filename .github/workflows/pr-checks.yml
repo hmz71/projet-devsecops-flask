@@ -1,0 +1,76 @@
+name: PR checks
+
+# Phase Code : chaque Pull Request vers main doit passer les 4 controles
+on:
+  pull_request:
+    branches: [main]
+
+# Permissions minimales : lire le code, et lire les PR (pour Gitleaks)
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # 1) Tests : lint + tests + couverture >= 80 %
+  tests:
+    name: Tests (ruff, pytest, couverture)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements-dev.txt
+      - name: Installer les outils
+        run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests et couverture (echec sous 80 %)
+        run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  # 2) Security checks : pratiques a risque dans le code Python
+  security:
+    name: Security checks (Bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements-dev.txt
+      - run: pip install -r app/requirements-dev.txt
+      - name: Bandit (sans le fichier de tests, a cause des assert)
+        run: bandit -r app -x app/test_app.py
+
+  # 3) Dependency checks : vulnerabilites connues dans requirements.txt
+  dependencies:
+    name: Dependency checks (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements-dev.txt
+      - run: pip install -r app/requirements-dev.txt
+      - name: pip-audit
+        run: pip-audit -r app/requirements.txt
+
+  # 4) Secret detection : tout l'historique (fetch-depth: 0)
+  secrets:
+    name: Secret detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
