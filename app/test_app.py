@@ -23,3 +23,7 @@ def test_hello_autre_nom():
     res = app.test_client().get("/hello/hamza")
     assert res.get_json()["message"] == "Bonjour hamza"
     
+
+def test_qui_echoue():
+    assert 1 + 1 == 3
+
