@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+__pycache__/
+.venv/
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/
